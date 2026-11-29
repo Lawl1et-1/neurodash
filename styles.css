@@ -374,3 +374,5 @@ body.playing .brain-row { display: none; }
 .picker { grid-template-columns: minmax(200px, 270px) minmax(0, 1fr); }
 .models li { grid-template-columns: 40px 78px 58px minmax(0, 1fr) auto; }
 .models .m-s { white-space: normal; overflow: visible; }
+.link-btn { background: none; border: 0; padding: 0; color: #8fb4ff; text-decoration: underline; cursor: pointer; font-size: inherit; }
+.link-btn:hover { background: none; color: #b5ccff; }

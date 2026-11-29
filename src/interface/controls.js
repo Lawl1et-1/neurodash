@@ -13,6 +13,7 @@ export function bindControls(app) {
   on('modePlay', 'click', () => app.setMode('play'));
   document.querySelectorAll('.view-switch button').forEach((b) => b.addEventListener('click', () => app.setView(b.dataset.view)));
   on('btnHelp', 'click', () => app.maybeShowIntro(true));
+  on('btnDemo', 'click', () => app.loadDemo());
 
   // Evolution.
   on('btnStart', 'click', () => app.start());

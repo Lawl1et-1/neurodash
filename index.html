@@ -31,6 +31,7 @@
       <label class="btn" title="Load a .ndtb training bundle">Import training<input id="fileImportRun" type="file" accept=".ndtb" hidden /></label>
       <button id="btnExportBrain" title="Download the watched brain as JSON">Export brain</button>
       <label class="btn" title="Load a brain JSON and watch it play">Load brain<input id="fileLoadBrain" type="file" accept=".json,application/json" hidden /></label>
+      <button id="btnDemo" class="primary" title="Download a finished training (523 generations, 1,000 models each) and browse every generation">Load demo run</button>
       <button id="btnHelp" class="help-btn" title="How does this work?" aria-label="Help">?</button>
     </div>
   </header>
@@ -294,7 +295,7 @@
           </ul>
         </section>
       </div>
-      <div class="intro-actions"><button value="play">Play first</button><button value="ok" class="primary">Got it, show me the AI</button></div>
+      <div class="intro-actions"><button value="play">Play first</button><button value="demo">Load the demo run (55 MB)</button><button value="ok" class="primary">Got it, show me the AI</button></div>
     </form>
   </dialog>
 

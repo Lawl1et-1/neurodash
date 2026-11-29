@@ -13,7 +13,7 @@ export async function loadTraining(store, runId) {
 }
 
 /** Import a bundle file into a store. Returns the runId it was stored under. */
-export async function importBundle(store, bytes, runId) {
+export async function importBundle(store, bytes, runId, { meta: extraMeta = {}, onProgress } = {}) {
   const { stateBytes, gens } = decodeBundle(bytes);
   const ml = new DataView(stateBytes.buffer, stateBytes.byteOffset, stateBytes.byteLength).getUint32(0, true);
   const meta = JSON.parse(new TextDecoder().decode(stateBytes.subarray(4, 4 + ml)));
@@ -21,8 +21,11 @@ export async function importBundle(store, bytes, runId) {
   const id = runId || meta.runId || `import-${Date.now()}`;
   // Validate before writing anything.
   GeneticAlgorithm.fromJSON(await gunzipJSON(state));
-  for (const g of gens) await store.putGeneration(id, g.gen, g.bytes.slice());
-  await store.saveState(id, { ...meta, updated: Date.now() }, state);
+  for (let i = 0; i < gens.length; i++) {
+    await store.putGeneration(id, gens[i].gen, gens[i].bytes.slice());
+    onProgress?.(i + 1, gens.length);
+  }
+  await store.saveState(id, { ...meta, ...extraMeta, updated: Date.now() }, state);
   return id;
 }
 

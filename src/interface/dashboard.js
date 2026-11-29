@@ -94,6 +94,7 @@ export class Dashboard {
     dlg.addEventListener('close', () => {
       try { localStorage.setItem(INTRO_KEY, '1'); } catch { /* ignore */ }
       if (dlg.returnValue === 'play') this.setMode('play');
+      if (dlg.returnValue === 'demo') this.loadDemo();
     }, { once: true });
   }
 
@@ -572,11 +573,60 @@ export class Dashboard {
     } catch (e) { this.toast(`Could not load brain: ${e.message}`); }
   }
 
-  toast(msg) {
+  toast(msg, { sticky = false } = {}) {
     const el = $('toast');
     el.textContent = msg; el.hidden = false;
     clearTimeout(this._toastT);
-    this._toastT = setTimeout(() => { el.hidden = true; }, 3400);
+    if (!sticky) this._toastT = setTimeout(() => { el.hidden = true; }, 3400);
+  }
+
+  /**
+   * Download the pre-trained demo run that ships with the site (every
+   * individual of all its generations), store it in this browser and open it.
+   * Already imported? Just open it.
+   */
+  async loadDemo() {
+    if (this._demoBusy) return;
+    this._demoBusy = true;
+    const btn = $('btnDemo');
+    btn.disabled = true;
+    try {
+      const manifest = await (await fetch('demo/manifest.json', { cache: 'no-cache' })).json();
+      const existing = (await this.store.listRuns()).find((r) => r.runId === manifest.runId);
+      if (!existing || existing.generation < manifest.generations) {
+        const total = manifest.bytes;
+        const bytes = new Uint8Array(total);
+        let got = 0;
+        const mb = (n) => (n / 1e6).toFixed(0);
+        for (const part of manifest.parts) {
+          const res = await fetch(`demo/${part}`);
+          if (!res.ok) throw new Error(`could not download ${part} (${res.status})`);
+          const reader = res.body.getReader();
+          for (;;) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            bytes.set(value, got);
+            got += value.length;
+            this.toast(`Downloading the demo run… ${mb(got)} / ${mb(total)} MB`, { sticky: true });
+          }
+        }
+        if (got !== total) throw new Error('download incomplete');
+        this.stop();
+        await importBundle(this.store, bytes, manifest.runId, {
+          meta: { name: manifest.name },
+          onProgress: (i, n) => { if (i % 25 === 0 || i === n) this.toast(`Saving generation ${i} / ${n} in this browser…`, { sticky: true }); },
+        });
+      }
+      await this.openRun(manifest.runId);
+      this.inspector.selectGen(manifest.firstFinish ?? this.ga.history.length - 1, { scroll: true });
+      this.toast(`Demo run loaded: ${manifest.generations} generations of ${manifest.population} models. The first model finished the level in generation ${manifest.firstFinish}.`);
+    } catch (e) {
+      console.error(e);
+      this.toast(`Could not load the demo run: ${e.message}`);
+    } finally {
+      this._demoBusy = false;
+      btn.disabled = false;
+    }
   }
 }
 

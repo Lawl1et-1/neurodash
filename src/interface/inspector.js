@@ -109,7 +109,8 @@ export class Inspector {
     $('genCount').textContent = h.length ? `(${h.length})` : '';
     $('genJump').max = Math.max(0, h.length - 1);
     if (!h.length) {
-      list.innerHTML = '<li class="empty">No generation yet. Press Start.</li>';
+      list.innerHTML = '<li class="empty">No generation yet. Press Start, or <button type="button" class="link-btn" data-demo>load the demo run</button> to browse a finished training.</li>';
+      list.querySelector('[data-demo]')?.addEventListener('click', () => this.app.loadDemo());
       return;
     }
     const keep = list.scrollTop;

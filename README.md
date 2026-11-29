@@ -4,6 +4,8 @@ A Geometry Dash-inspired runner played by brains made of **spatial logical neuro
 
 **Try it online: https://lawl1et-1.github.io/neurodash/**
 
+Training is saved in the browser that ran it, so a fresh visit starts at generation 0. Click **Load demo run** to download a finished training instead: seed 1, 523 generations of 1,000 models, first finish at generation 522 (55 MB, stored in `demo/` as two parts). Every generation and every model can then be browsed and replayed.
+
 No dependencies, no build step. Plain ES modules run in the browser (with Web Workers) and in Node (with worker_threads). To run it locally:
 
 ```powershell

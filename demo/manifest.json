@@ -1,0 +1,12 @@
+{
+  "runId": "demo-seed1",
+  "name": "Demo run · seed 1 · gauntlet",
+  "bytes": 55100535,
+  "generations": 523,
+  "population": 1000,
+  "firstFinish": 522,
+  "parts": [
+    "seed1.part1.bin",
+    "seed1.part2.bin"
+  ]
+}
