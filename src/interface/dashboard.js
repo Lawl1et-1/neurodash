@@ -345,6 +345,21 @@ export class Dashboard {
     this.watchRecord(c, `all-time champion (generation ${c.gen})`, null, { user: true });
   }
 
+  /** The generation currently on screen (watched model, else the picked one, else the latest). */
+  currentGen() {
+    return this.playback.subject?.record?.gen ?? this.inspector.gen ?? this.ga.history.length - 1;
+  }
+
+  /** Watch the best model of the generation being watched. */
+  async watchBestOfCurrent() {
+    const g = this.currentGen();
+    if (g < 0) return this.toast('No generation evaluated yet. Press Start.');
+    const recs = this.lastGen?.gen === g ? this.lastGen.records : await this.archive.get(g);
+    if (!recs) return this.toast('This generation is not in the archive.');
+    const best = recs.reduce((a, b) => (b.fitness > a.fitness ? b : a));
+    this.watchRecord(best, `best of generation ${g}`, recs, { user: true, noScroll: true });
+  }
+
   /** Step to the best individual of the previous / next generation. */
   async watchGenOffset(d) {
     const cur = this.playback.subject?.record?.gen ?? this.ga.history.length - 1;
@@ -436,6 +451,8 @@ export class Dashboard {
     const run = this.playback.run;
     if (!s) { $('subjectInfo').textContent = 'No individual selected.'; return; }
     const r = s.record;
+    const g = this.currentGen();
+    $('btnWatchBest').textContent = g >= 0 ? `Best of gen ${g}` : 'Best of this gen';
     const v = this.playback.verify;
     const badge = v ? (v.ok ? '<span class="badge ok" title="Re-simulated from the stored jump timeline and from the stored brain: identical fitness, death position and decisions">replay verified ✓</span>'
       : '<span class="badge bad">replay mismatch</span>') : '';

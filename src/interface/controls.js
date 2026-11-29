@@ -30,7 +30,7 @@ export function bindControls(app) {
   for (const id of ['pPop', 'pRate', 'pStrength', 'pCross']) on(id, 'change', () => app.ga.setParams(app.paramsFromUI()));
 
   // Viewer subject.
-  on('btnWatchBest', 'click', () => { $('optFollow').checked = true; app.watchBest(); });
+  on('btnWatchBest', 'click', () => app.watchBestOfCurrent());
   on('btnWatchRandom', 'click', () => app.watchRandom());
   on('btnWatchChampion', 'click', () => app.watchChampion());
   on('btnPrevGen', 'click', () => app.watchGenOffset(-1));

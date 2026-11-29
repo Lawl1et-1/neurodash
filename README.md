@@ -107,7 +107,7 @@ The brain cards show the same description, and unused networks are greyed out.
   - **Beside the viewer:** the same generation list and model list sit to the right of the game and AI views, so you can pick a generation, pick a model and watch it without scrolling. Hide them with the *generation list* checkbox.
   - **Every generation** tab: two lists. Pick a generation on the left (best fitness and how many finished are shown for each), then pick a model on the right (ranked by fitness, with obstacles passed, how it died and its origin). Arrow keys move through either list. Neither list moves on its own while training runs.
   - **Family tree** tab: click any ancestor card to watch its run.
-  - **◀ gen / gen ▶**: next to the viewer, step through the best of each generation.
+  - **◀ gen / gen ▶**: next to the viewer, step through the best of each generation. **Best of gen N** jumps to the best model of the generation you are watching.
 
   Picking an individual turns off *follow latest*, so the choice stays on screen.
 - **Evolution controls**: start, pause, resume, step one generation, restart. Population, mutation rate and strength, crossover, seed and level. *Slow mode* makes training wait for each replay, so playback speed sets the pace.
