@@ -136,8 +136,7 @@ export class Dashboard {
     $('pLevel').value = ga.level.id;
     try { localStorage.setItem(LAST_RUN_KEY, runId); } catch { /* storage may be blocked */ }
     this.graph.set(ga.history);
-    this.inspector.setMaxGen(ga.history.length - 1, true);
-    this.inspector.selected = null;
+    this.inspector.reset();
     this.ghostGen = null;
     if (this.mode === 'play') this.play = new PlaySession(this.level);
     this.updateStats();
@@ -205,7 +204,7 @@ export class Dashboard {
       $('statTiming').textContent = `${stats.evalMs} ms / generation`;
       this.lastGen = { gen: stats.gen, records: individuals.map(toRecord) };
       this.graph.set(this.ga.history);
-      this.inspector.setMaxGen(stats.gen, $('optFollow').checked);
+      this.inspector.onHistoryChanged();
       const subj = this.playback.subject;
       if (this.mode === 'watch' && $('optFollow').checked && !subj?.custom && (!this.playback.playing || $('optSync').checked || !subj?.record)) this.watchBest();
     } catch (e) {
@@ -344,15 +343,17 @@ export class Dashboard {
       $('optFollow').checked = false;
       if (this.mode === 'play') this.setMode('watch');
       const stage = document.querySelector('.stage');
-      if (stage.getBoundingClientRect().top < -40) stage.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      if (!opts.noScroll && stage.getBoundingClientRect().top < -40) stage.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
     this.watch({ record: rec, genome: rec.genome, label, id: rec.id });
     const recs = genRecords || (this.lastGen?.gen === rec.gen ? this.lastGen.records : await this.archive.get(rec.gen));
     if (recs && this.ghostGen !== rec.gen) { this.ghosts.set(recs, this.level); this.ghostGen = rec.gen; }
-    if (!opts.keepLineage && (!this.inspector.selected || this.inspector.selected.id !== rec.id)) {
-      this.inspector.selected = rec;
-      this.inspector.renderTable();
-      $('lineageFor').textContent = `Ancestry of #${rec.id} (generation ${rec.gen})`;
+    // Only choices the user made move the generation/model lists.
+    if (opts.user && !opts.fromPicker) await this.inspector.syncToRecord(rec);
+    else this.inspector.markModels();
+    if (!opts.keepLineage && this.inspector.lineageRoot?.id !== rec.id) {
+      this.inspector.lineageRoot = rec;
+      $('lineageFor').textContent = `Ancestry of id ${rec.id} (generation ${rec.gen})`;
       if ($('tab-lineage').classList.contains('on')) this.inspector.renderLineage();
     }
   }

@@ -151,28 +151,33 @@
           </nav>
 
           <div id="tab-archive" class="tab on">
-            <p class="card-help">Every individual of every generation is stored. Pick a generation, then <b>click any row to watch that individual's run</b> above.</p>
-            <div class="archive-bar">
-              <label>Generation <input id="genSlider" type="range" min="0" max="0" value="0" /></label>
-              <input id="genNumber" type="number" min="0" value="0" aria-label="Generation number" />
-              <button id="genWatchBest" title="Watch the best individual of this generation">▶ best of gen</button>
-              <button id="genWatchRandom" title="Watch a random individual of this generation">▶ random of gen</button>
-              <span id="genSummary" class="muted"></span>
-              <span class="spacer"></span>
-              <label>Rows <select id="pageSize"><option>50</option><option selected>100</option><option>250</option><option>1000</option></select></label>
-              <button id="pgPrev" aria-label="Previous page">‹</button><span id="pgInfo" class="mono"></span><button id="pgNext" aria-label="Next page">›</button>
-            </div>
-            <div class="table-wrap">
-              <table id="indTable">
-                <thead><tr>
-                  <th data-k="rank" title="Rank by fitness in this generation">rank</th><th data-k="id">id</th>
-                  <th data-k="origin" title="How it was created: random, elite copy, mutant, crossover or immigrant">origin</th>
-                  <th data-k="fitness" title="Score: mostly distance travelled, plus obstacles passed and a big bonus for finishing">fitness</th>
-                  <th data-k="distance" title="Cells travelled">distance</th><th data-k="obstacles">obstacles</th><th data-k="status">result</th>
-                  <th data-k="jumps">jumps</th><th data-k="nets">networks</th><th data-k="neurons">neurons</th><th data-k="parents">parents</th><th data-k="muts">mutations</th><th></th>
-                </tr></thead>
-                <tbody></tbody>
-              </table>
+            <p class="card-help">Every individual of every generation is stored. <b>Pick a generation</b> on the left, then <b>pick a model</b> on the right to watch its run above. The lists never move on their own while training runs.</p>
+            <div class="picker">
+              <div class="pick-col">
+                <div class="pick-h">
+                  <h3>Generations <span id="genCount" class="muted"></span></h3>
+                  <div class="pick-tools">
+                    <input id="genJump" type="number" min="0" placeholder="go to #" aria-label="Go to generation" />
+                    <select id="genOrder" aria-label="Generation order"><option value="desc">newest first</option><option value="asc">oldest first</option></select>
+                  </div>
+                </div>
+                <ul id="genList" class="pick-list" role="listbox" aria-label="Generations"></ul>
+              </div>
+              <div class="pick-col">
+                <div class="pick-h">
+                  <h3 id="modelTitle">Models</h3>
+                  <div class="pick-tools">
+                    <select id="modelSort" aria-label="Sort models">
+                      <option value="rank">best first</option>
+                      <option value="worst">worst first</option>
+                      <option value="id">by id</option>
+                      <option value="finished">finished first</option>
+                    </select>
+                  </div>
+                </div>
+                <p id="genSummary" class="pick-summary muted"></p>
+                <ul id="modelList" class="pick-list models" role="listbox" aria-label="Models of the selected generation"></ul>
+              </div>
             </div>
           </div>
 

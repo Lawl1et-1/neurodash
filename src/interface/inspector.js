@@ -4,7 +4,6 @@
  * so what you inspect is exactly what was stored.
  */
 import { DEATH_NAMES } from '../game/constants.js';
-import { countNeurons } from '../ai/brain.js';
 import { ORIGIN, ORIGIN_NAMES } from '../evolution/population.js';
 import { describeMutation } from '../evolution/mutation.js';
 import { renderBrain } from '../visualization/brain_renderer.js';
@@ -19,35 +18,53 @@ export function statusText(r) {
 export class Inspector {
   constructor(app) {
     this.app = app;
-    this.gen = 0;
-    this.rows = [];
-    this.sortKey = 'rank';
-    this.sortAsc = true;
-    this.page = 0;
-    this.selected = null;
+    this.gen = null;        // generation selected in the left list
+    this.recs = null;       // its records (from the archive)
+    this.rank = null;       // id -> rank by fitness
+    this.selected = null;   // record selected in the right list
+    this.lineageRoot = null; // individual whose family tree is shown
+    this.token = 0;         // guards against out-of-order archive loads
     this.bind();
   }
 
   bind() {
     document.querySelectorAll('.tabs button').forEach((b) => b.addEventListener('click', () => this.showTab(b.dataset.tab)));
-    $('genSlider').addEventListener('input', (e) => this.loadGen(+e.target.value));
-    $('genNumber').addEventListener('change', (e) => this.loadGen(+e.target.value));
-    $('pageSize').addEventListener('change', () => { this.page = 0; this.renderTable(); });
-    $('pgPrev').addEventListener('click', () => { this.page = Math.max(0, this.page - 1); this.renderTable(); });
-    $('pgNext').addEventListener('click', () => { this.page++; this.renderTable(); });
-    document.querySelectorAll('#indTable th').forEach((th) => th.addEventListener('click', () => {
-      const k = th.dataset.k;
-      if (this.sortKey === k) this.sortAsc = !this.sortAsc; else { this.sortKey = k; this.sortAsc = k === 'rank' || k === 'id'; }
-      this.renderTable();
-    }));
-    $('indTable').querySelector('tbody').addEventListener('click', (e) => {
-      const tr = e.target.closest('tr');
-      if (!tr) return;
-      const rec = this.rows.find((r) => r.rec.id === +tr.dataset.id)?.rec;
-      if (rec) this.select(rec, true);
+
+    const genList = $('genList'), modelList = $('modelList');
+    genList.addEventListener('click', (e) => {
+      const li = e.target.closest('li[data-gen]');
+      if (li) this.selectGen(+li.dataset.gen);
     });
-    $('genWatchBest').addEventListener('click', () => this.watchFromGen('best'));
-    $('genWatchRandom').addEventListener('click', () => this.watchFromGen('random'));
+    modelList.addEventListener('click', (e) => {
+      const li = e.target.closest('li[data-id]');
+      if (li) this.pickModel(+li.dataset.id);
+    });
+    // Arrow keys move through either list; Enter / Space picks.
+    for (const list of [genList, modelList]) {
+      list.addEventListener('keydown', (e) => {
+        if (!['ArrowUp', 'ArrowDown', 'Enter', ' ', 'Home', 'End'].includes(e.key)) return;
+        e.preventDefault();
+        e.stopPropagation();
+        const items = [...list.querySelectorAll('li[tabindex]')];
+        if (!items.length) return;
+        let i = items.indexOf(document.activeElement);
+        if (e.key === 'ArrowDown') i = Math.min(items.length - 1, i + 1);
+        else if (e.key === 'ArrowUp') i = Math.max(0, i - 1);
+        else if (e.key === 'Home') i = 0;
+        else if (e.key === 'End') i = items.length - 1;
+        const li = items[Math.max(0, i)];
+        li.focus();
+        if (list === genList) this.selectGen(+li.dataset.gen);
+        else this.pickModel(+li.dataset.id, { noScroll: true });
+      });
+    }
+    $('genJump').addEventListener('change', (e) => {
+      const n = parseInt(e.target.value, 10);
+      if (Number.isFinite(n)) this.selectGen(n, { scroll: true });
+    });
+    $('genOrder').addEventListener('change', () => this.renderGenList({ scrollToSel: true }));
+    $('modelSort').addEventListener('change', () => this.renderModelList());
+
     $('lineageDepth').addEventListener('change', () => this.renderLineage());
     $('lineageSkipElites').addEventListener('change', () => this.renderLineage());
     $('cmpGo').addEventListener('click', () => this.compare());
@@ -68,83 +85,155 @@ export class Inspector {
     if (name === 'runs') this.app.renderRuns();
   }
 
-  /** Called when the archive grows. */
-  setMaxGen(max, follow) {
-    const s = $('genSlider');
-    s.max = Math.max(0, max);
-    $('genNumber').max = Math.max(0, max);
-    if (follow && max >= 0 && document.getElementById('tab-archive').classList.contains('on')) this.loadGen(max);
+  /** A different training was opened: forget the selection. */
+  reset() {
+    this.gen = null; this.recs = null; this.rank = null; this.selected = null; this.lineageRoot = null; this.token++;
+    this.renderModelList();
+    this.onHistoryChanged();
   }
 
-  async loadGen(gen) {
+  /**
+   * A generation was added. The generation list grows, but the current
+   * selection, the model list and the scroll positions never change.
+   * Only when nothing is selected yet is the newest generation opened.
+   */
+  onHistoryChanged() {
+    this.renderGenList();
+    const n = this.app.ga?.history.length ?? 0;
+    if (this.gen === null && n > 0) this.selectGen(n - 1);
+  }
+
+  renderGenList({ scrollToSel = false } = {}) {
+    const list = $('genList');
+    const h = this.app.ga?.history ?? [];
+    $('genCount').textContent = h.length ? `(${h.length})` : '';
+    $('genJump').max = Math.max(0, h.length - 1);
+    if (!h.length) {
+      list.innerHTML = '<li class="empty">No generation yet. Press Start.</li>';
+      return;
+    }
+    const keep = list.scrollTop;
+    const firstDone = h.find((x) => x.completions > 0)?.gen;
+    const watchedGen = this.app.playback?.subject?.record?.gen;
+    const nObs = this.app.level.obstacles.length;
+    const order = $('genOrder').value === 'asc' ? h : [...h].reverse();
+    list.innerHTML = order.map((x) => {
+      const cls = [x.gen === this.gen ? 'sel' : '', x.gen === watchedGen ? 'watching' : ''].join(' ').trim();
+      const done = x.completions > 0;
+      return `<li data-gen="${x.gen}" tabindex="0" role="option" aria-selected="${x.gen === this.gen}" class="${cls}">` +
+        `<span class="g-n">Gen ${x.gen}</span><span class="g-b">best ${x.best.toFixed(1)}</span>` +
+        `<span class="g-d ${done ? 'done' : ''}">${done ? `${x.completions} finished${x.gen === firstDone ? ' (first)' : ''}` : `${x.bestObstacles}/${nObs} obstacles`}</span></li>`;
+    }).join('');
+    list.scrollTop = keep;
+    if (scrollToSel) this.scrollIntoList(list, list.querySelector('li.sel'));
+  }
+
+  /** Select a generation in the left list and load its models on the right. */
+  async selectGen(gen, { scroll = false } = {}) {
     const archive = this.app.archive;
-    if (!archive) return;
-    gen = Math.max(0, Math.min(+$('genSlider').max, gen | 0));
+    const n = this.app.ga?.history.length ?? 0;
+    if (!archive || n === 0) return;
+    gen = Math.max(0, Math.min(n - 1, gen | 0));
+    const token = ++this.token;
     this.gen = gen;
-    $('genSlider').value = gen;
-    $('genNumber').value = gen;
+    for (const li of $('genList').querySelectorAll('li[data-gen]')) {
+      const on = +li.dataset.gen === gen;
+      li.classList.toggle('sel', on);
+      li.setAttribute('aria-selected', on);
+    }
+    if (scroll) this.scrollIntoList($('genList'), $('genList').querySelector('li.sel'));
+    $('modelTitle').textContent = `Models of generation ${gen}`;
+    $('genSummary').textContent = 'Loading…';
     const recs = await archive.get(gen);
-    if (!recs) { this.rows = []; this.renderTable(); return; }
+    if (token !== this.token) return;        // a newer selection won: drop this result
+    if (!recs) {
+      this.recs = null;
+      $('genSummary').textContent = 'This generation is not in the archive.';
+      this.renderModelList();
+      return;
+    }
+    this.recs = recs;
     const order = recs.map((r, i) => i).sort((a, b) => recs[b].fitness - recs[a].fitness || a - b);
-    const rank = new Array(recs.length);
-    order.forEach((idx, k) => { rank[idx] = k + 1; });
-    this.rows = recs.map((r, i) => ({
-      rec: r,
-      rank: rank[i], id: r.id, origin: r.origin, fitness: r.fitness, distance: r.components.distance,
-      obstacles: r.components.obstacles, status: r.completed ? 1e9 : r.deathX, jumps: r.components.jumps,
-      nets: r.genome.networks.length, neurons: countNeurons(r.genome), parents: r.parents.length, muts: r.mutations.length,
-    }));
+    this.rank = new Map(order.map((idx, k) => [recs[idx].id, k + 1]));
     const done = recs.filter((r) => r.completed).length;
     const best = recs[order[0]];
-    $('genSummary').textContent = `${recs.length} individuals · best ${best.fitness.toFixed(1)} (#${best.id}) · ${done} completed`;
-    this.renderTable();
+    $('genSummary').textContent = `${recs.length} models · best ${best.fitness.toFixed(1)} (id ${best.id}) · ${done} finished the level`;
+    this.renderModelList();
   }
 
-  renderTable() {
-    const size = +$('pageSize').value;
-    const k = this.sortKey, dir = this.sortAsc ? 1 : -1;
-    const rows = [...this.rows].sort((a, b) => (a[k] - b[k]) * dir || a.rank - b.rank);
-    const pages = Math.max(1, Math.ceil(rows.length / size));
-    this.page = Math.min(this.page, pages - 1);
-    const slice = rows.slice(this.page * size, (this.page + 1) * size);
-    $('pgInfo').textContent = `${this.page + 1}/${pages}`;
-    document.querySelectorAll('#indTable th').forEach((th) => {
-      th.classList.toggle('sorted', th.dataset.k === k);
-      th.classList.toggle('asc', th.dataset.k === k && this.sortAsc);
-    });
+  renderModelList() {
+    const list = $('modelList');
+    if (!this.recs) {
+      list.innerHTML = `<li class="empty">${this.gen === null ? 'Pick a generation on the left.' : 'No models.'}</li>`;
+      if (this.gen === null) { $('modelTitle').textContent = 'Models'; $('genSummary').textContent = ''; }
+      return;
+    }
+    const sort = $('modelSort').value;
+    const rows = [...this.recs];
+    const rk = (r) => this.rank.get(r.id);
+    if (sort === 'rank') rows.sort((a, b) => rk(a) - rk(b));
+    else if (sort === 'worst') rows.sort((a, b) => rk(b) - rk(a));
+    else if (sort === 'id') rows.sort((a, b) => a.id - b.id);
+    else if (sort === 'finished') rows.sort((a, b) => (b.completed - a.completed) || rk(a) - rk(b));
+    const n = this.app.level.obstacles.length;
+    const head = '<li class="m-head" aria-hidden="true"><span>rank</span><span>id</span><span class="m-f">fitness</span><span>obstacles · result</span><span>origin</span></li>';
+    list.innerHTML = head + rows.map((r) => `<li data-id="${r.id}" tabindex="0" role="option" aria-selected="false" title="Watch id ${r.id}">` +
+      `<span class="m-r">#${rk(r)}</span><span class="m-id">id ${r.id}</span><span class="m-f">${r.fitness.toFixed(1)}</span>` +
+      `<span class="m-s ${r.completed ? 'done' : ''}">${r.completed ? 'finished' : `${r.components.obstacles}/${n} · ${esc(DEATH_NAMES[r.deathCause])} at ${(r.components.progression * 100).toFixed(0)}%`}</span>` +
+      `<span class="m-o">${ORIGIN_NAMES[r.origin]}</span></li>`).join('');
+    list.scrollTop = 0;
+    this.markModels(true);
+  }
+
+  /** Highlight the selected and the watched model without re-rendering. */
+  markModels(scroll = false) {
+    const watched = this.app.playback?.subject?.record?.id;
     const sel = this.selected?.id;
-    $('indTable').querySelector('tbody').innerHTML = slice.map((r) => {
-      const rec = r.rec;
-      return `<tr data-id="${rec.id}" class="${rec.id === sel ? 'sel' : ''}">` +
-        `<td class="num">${r.rank}</td><td class="num">${rec.id}</td><td>${ORIGIN_NAMES[rec.origin]}</td>` +
-        `<td class="num">${rec.fitness.toFixed(2)}</td><td class="num">${r.distance.toFixed(1)}</td><td class="num">${r.obstacles}</td>` +
-        `<td class="${rec.completed ? 'st-done' : 'st-dead'}">${esc(statusText(rec))}</td><td class="num">${r.jumps}</td>` +
-        `<td class="num">${r.nets}</td><td class="num">${r.neurons}</td><td>${rec.parents.join(', ') || '—'}</td><td class="num">${r.muts}</td><td class="watch">▶ watch</td></tr>`;
-    }).join('') || '<tr><td colspan="13" class="muted">No archived generation yet. Start the evolution.</td></tr>';
+    let selLi = null;
+    for (const li of $('modelList').querySelectorAll('li[data-id]')) {
+      const id = +li.dataset.id;
+      li.classList.toggle('sel', id === sel);
+      li.classList.toggle('watching', id === watched && id !== sel);
+      li.setAttribute('aria-selected', id === sel);
+      if (id === sel) selLi = li;
+    }
+    const wg = this.app.playback?.subject?.record?.gen;
+    for (const li of $('genList').querySelectorAll('li[data-gen]')) li.classList.toggle('watching', +li.dataset.gen === wg);
+    if (scroll && selLi) this.scrollIntoList($('modelList'), selLi);
   }
 
-  /** Select a record: watch it in the dual viewer and make it the lineage root. */
-  select(rec, watch = false) {
+  /** The user clicked a model: watch it. */
+  pickModel(id, { noScroll = false } = {}) {
+    const rec = this.recs?.find((r) => r.id === id);
+    if (!rec) return;
     this.selected = rec;
-    this.renderTable();
-    if (watch) this.app.watchRecord(rec, `generation ${rec.gen} · #${rec.id}`, null, { user: true });
-    if (document.getElementById('tab-lineage').classList.contains('on')) this.renderLineage();
-    $('lineageFor').textContent = `Ancestry of #${rec.id} (gen ${rec.gen})`;
+    this.markModels();
+    this.app.watchRecord(rec, `generation ${rec.gen} · rank #${this.rank.get(rec.id)} (id ${rec.id})`, this.recs, { user: true, fromPicker: true, noScroll });
   }
 
-  /** Watch the best or a random individual of the generation shown in the table. */
-  async watchFromGen(which) {
-    const recs = await this.app.archive?.get(this.gen);
-    if (!recs) return this.app.toast('No archived generation yet. Press Start.');
-    const r = which === 'best' ? recs.reduce((a, b) => (b.fitness > a.fitness ? b : a)) : recs[Math.floor(Math.random() * recs.length)];
-    this.select(r, false);
-    this.app.watchRecord(r, `${which === 'best' ? 'best' : 'random individual'} of generation ${r.gen}`, recs, { user: true });
+  /**
+   * The user started watching something from elsewhere (gen ◀ ▶, champion,
+   * family tree, compare): show it in the lists too.
+   */
+  async syncToRecord(rec) {
+    this.selected = rec;
+    if (this.gen !== rec.gen) await this.selectGen(rec.gen, { scroll: true });
+    this.markModels(true);
+  }
+
+  /** Scroll only inside the list, never the page. */
+  scrollIntoList(list, li) {
+    if (!li) return;
+    const top = li.offsetTop - list.offsetTop;
+    if (top < list.scrollTop || top + li.offsetHeight > list.scrollTop + list.clientHeight) {
+      list.scrollTop = Math.max(0, top - list.clientHeight / 2 + li.offsetHeight / 2);
+    }
   }
 
   async renderLineage() {
     const el = $('lineage');
-    const rec = this.selected;
-    if (!rec || !this.app.archive) { el.innerHTML = '<p class="muted">Select an individual in the archive table (or watch one) to see its ancestors.</p>'; return; }
+    const rec = this.lineageRoot;
+    if (!rec || !this.app.archive) { el.innerHTML = '<p class="muted">Watch a model (pick one in &quot;Every generation&quot;) to see its ancestors.</p>'; return; }
     const depth = +$('lineageDepth').value;
     const collapse = $('lineageSkipElites').checked;
     const archive = this.app.archive;

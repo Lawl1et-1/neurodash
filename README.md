@@ -86,7 +86,7 @@ In play mode, Mix and AI only show the sensor grid around *your* position. You c
 
 - **Replay controls**: play, pause, frame step, jump-to-jump, speed 0.1×–32×, scrubber. Keys: Space, ←/→, [ ], +/−, Home.
 - **Watch any individual of any generation**:
-  - **Every generation** tab: pick a generation with the slider, then click any row, or use *▶ best of gen* / *▶ random of gen*.
+  - **Every generation** tab: two lists. Pick a generation on the left (best fitness and how many finished are shown for each), then pick a model on the right (ranked by fitness, with obstacles passed, how it died and its origin). Arrow keys move through either list. Neither list moves on its own while training runs.
   - **Family tree** tab: click any ancestor card to watch its run.
   - **◀ gen / gen ▶**: next to the viewer, step through the best of each generation.
 
