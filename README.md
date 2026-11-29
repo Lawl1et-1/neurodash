@@ -2,7 +2,9 @@
 
 A Geometry Dash-inspired runner played by brains made of **spatial logical neurons**, evolved from scratch with a **genetic algorithm**. Nothing about the level is programmed into the AI: generation 0 is 1,000 random brains, and the ability to finish the level emerges from selection and mutation.
 
-No dependencies, no build step. Plain ES modules run in the browser (with Web Workers) and in Node (with worker_threads).
+**Try it online: https://lawl1et-1.github.io/neurodash/**
+
+No dependencies, no build step. Plain ES modules run in the browser (with Web Workers) and in Node (with worker_threads). To run it locally:
 
 ```powershell
 node cli/serve.js 8080      # then open http://localhost:8080
