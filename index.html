@@ -1,0 +1,299 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>NeuroDash · Evolving Brains</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo" aria-hidden="true"></span>
+      <div>
+        <h1>NeuroDash</h1>
+        <p>Brains of tiny sensors learn a level by evolution</p>
+      </div>
+    </div>
+
+    <div class="seg mode-switch" role="tablist" aria-label="Mode">
+      <button id="modeWatch" class="on" role="tab" title="Watch the AI evolve and replay any individual">Watch the AI</button>
+      <button id="modePlay" role="tab" title="Play the same level yourself">Play it yourself</button>
+    </div>
+
+    <div class="run-info">
+      <span id="runName" class="run-name">—</span>
+      <span id="saveStatus" class="save-status">not saved</span>
+    </div>
+    <div class="top-actions">
+      <button id="btnSave" title="Checkpoint now (also automatic after every generation)">Save</button>
+      <button id="btnExportRun" title="Download the training + every archived generation as one .ndtb file">Export training</button>
+      <label class="btn" title="Load a .ndtb training bundle">Import training<input id="fileImportRun" type="file" accept=".ndtb" hidden /></label>
+      <button id="btnExportBrain" title="Download the watched brain as JSON">Export brain</button>
+      <label class="btn" title="Load a brain JSON and watch it play">Load brain<input id="fileLoadBrain" type="file" accept=".json,application/json" hidden /></label>
+      <button id="btnHelp" class="help-btn" title="How does this work?" aria-label="Help">?</button>
+    </div>
+  </header>
+
+  <main>
+    <!-- ================= STAGE: the big game / AI view ================= -->
+    <section class="stage card">
+      <div class="stage-bar">
+        <div class="seg view-switch" role="tablist" aria-label="View">
+          <button data-view="game" title="The game exactly as a human sees it">Game</button>
+          <button data-view="mix" class="on" title="Game view and AI view side by side">Mix</button>
+          <button data-view="ai" title="Only what the AI senses: grid, neurons, networks">AI only</button>
+        </div>
+        <p id="viewHelp" class="view-help"></p>
+        <div class="stage-toggles">
+          <label id="lblSensors" title="Draw the watched brain's neurons in the game world"><input id="optSensors" type="checkbox" checked /> sensors in game</label>
+          <label id="lblGhosts" title="Show every individual of the same generation as faint squares"><input id="optGhosts" type="checkbox" checked /> whole generation</label>
+        </div>
+      </div>
+
+      <div id="views" class="views mix">
+        <figure class="view human">
+          <figcaption><b>Game view</b><span>what you would see</span></figcaption>
+          <canvas id="humanCanvas"></canvas>
+        </figure>
+        <figure class="view aipov">
+          <figcaption><b>AI view</b><span>the only thing the brain can sense, this exact frame</span></figcaption>
+          <canvas id="aiCanvas"></canvas>
+          <div class="pov-legend">
+            <span><i class="lg-cell block"></i>block</span>
+            <span><i class="lg-cell spike"></i>spike</span>
+            <span><i class="lg-cell air"></i>air</span>
+            <span><i class="lg-cell you"></i>player's cell</span>
+            <span><i class="lg-n g"></i>green neuron: "is X here?"</span>
+            <span><i class="lg-n r"></i>red neuron: "is X NOT here?"</span>
+            <span><i class="lg-n on"></i>filled = ON</span>
+            <span><i class="lg-c"></i>circle = network, lit when all its neurons are ON → jump</span>
+          </div>
+        </figure>
+      </div>
+
+      <!-- Replay controls (watch mode) -->
+      <div id="timeline" class="timeline">
+        <div class="tl-buttons">
+          <button id="tlStart" title="Back to the start (Home)">|◀ start</button>
+          <button id="tlBack" title="Previous frame (←)">◀ frame</button>
+          <button id="tlPlay" class="primary wide" title="Play / pause (Space)">Play</button>
+          <button id="tlFwd" title="Next frame (→)">frame ▶</button>
+          <button id="tlPrevJump" title="Previous jump ([)">⤺ jump</button>
+          <button id="tlNextJump" title="Next jump (])">jump ⤻</button>
+        </div>
+        <div class="tl-speed" title="Playback speed (− / +)">
+          <span class="tl-lbl">speed</span>
+          <button id="tlSlower">−</button>
+          <span id="tlSpeed" class="mono">1×</span>
+          <button id="tlFaster">+</button>
+        </div>
+        <input id="tlScrub" type="range" min="0" max="0" value="0" aria-label="Replay position" />
+        <span id="tlTick" class="mono">0 / 0</span>
+      </div>
+
+      <!-- Play controls (play mode) -->
+      <div id="playbar" class="playbar" hidden>
+        <div class="play-keys"><kbd>Space</kbd> / <kbd>↑</kbd> / <kbd>W</kbd> / click the game = jump (hold to keep jumping) · <kbd>R</kbd> restart</div>
+        <div class="play-stats">
+          <div><span>progress</span><b id="plProgress">0%</b></div>
+          <div><span>best</span><b id="plBest">0%</b></div>
+          <div><span>obstacles</span><b id="plObstacles">0</b></div>
+          <div><span>attempt</span><b id="plAttempt">1</b></div>
+          <div><span>jumps</span><b id="plJumps">0</b></div>
+        </div>
+        <button id="plRestart">Restart</button>
+      </div>
+
+      <div id="subjectBar" class="subject">
+        <div id="subjectInfo" class="subject-info">No individual selected.</div>
+        <div class="subject-actions">
+          <button id="btnPrevGen" title="Best individual of the previous generation">◀ gen</button>
+          <button id="btnNextGen" title="Best individual of the next generation">gen ▶</button>
+          <button id="btnWatchBest" title="Best individual of the latest generation">Watch best</button>
+          <button id="btnWatchRandom" title="A random individual of the latest generation">Watch random</button>
+          <button id="btnWatchChampion" title="Best individual ever found">Champion</button>
+          <label title="Automatically switch to the newest generation's best"><input id="optFollow" type="checkbox" checked /> follow latest</label>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= BELOW: details + evolution controls ================= -->
+    <div class="layout">
+      <div class="main-col">
+        <div class="brain-row">
+          <div class="card brain-card">
+            <div class="card-h"><h2>Brain of the watched individual</h2><span id="brainNote" class="muted"></span></div>
+            <p class="card-help">A brain is a set of <b>networks</b>. Each network is a small group of <b>neurons</b> placed around the player (red square = player's cell). A network fires only when <b>all</b> its neurons are ON, and any firing network makes the player jump.</p>
+            <div class="types-legend" aria-label="The six neuron types">
+              <span class="tchip g" title="ON when a spike is in its cell">GS · spike here</span>
+              <span class="tchip g" title="ON when a block is in its cell">GB · block here</span>
+              <span class="tchip g" title="ON when its cell is empty">GA · empty here</span>
+              <span class="tchip r" title="ON when no spike is in its cell">RS · no spike</span>
+              <span class="tchip r" title="ON when no block is in its cell">RB · no block</span>
+              <span class="tchip r" title="ON when its cell is not empty">RA · not empty</span>
+            </div>
+            <div id="brainPanel" class="brain-panel"></div>
+          </div>
+          <div class="card jump-card">
+            <div class="card-h"><h2>Why it jumped</h2></div>
+            <p class="card-help">Every jump of this run, with the network that triggered it and the neurons that were all ON. Click one to see that exact frame.</p>
+            <ol id="jumpLog" class="jump-log"></ol>
+          </div>
+        </div>
+
+        <section class="lower card">
+          <nav class="tabs" role="tablist">
+            <button data-tab="archive" class="on">Every generation</button>
+            <button data-tab="lineage">Family tree</button>
+            <button data-tab="compare">Compare brains</button>
+            <button data-tab="runs">Saved runs</button>
+          </nav>
+
+          <div id="tab-archive" class="tab on">
+            <p class="card-help">Every individual of every generation is stored. Pick a generation, then <b>click any row to watch that individual's run</b> above.</p>
+            <div class="archive-bar">
+              <label>Generation <input id="genSlider" type="range" min="0" max="0" value="0" /></label>
+              <input id="genNumber" type="number" min="0" value="0" aria-label="Generation number" />
+              <button id="genWatchBest" title="Watch the best individual of this generation">▶ best of gen</button>
+              <button id="genWatchRandom" title="Watch a random individual of this generation">▶ random of gen</button>
+              <span id="genSummary" class="muted"></span>
+              <span class="spacer"></span>
+              <label>Rows <select id="pageSize"><option>50</option><option selected>100</option><option>250</option><option>1000</option></select></label>
+              <button id="pgPrev" aria-label="Previous page">‹</button><span id="pgInfo" class="mono"></span><button id="pgNext" aria-label="Next page">›</button>
+            </div>
+            <div class="table-wrap">
+              <table id="indTable">
+                <thead><tr>
+                  <th data-k="rank" title="Rank by fitness in this generation">rank</th><th data-k="id">id</th>
+                  <th data-k="origin" title="How it was created: random, elite copy, mutant, crossover or immigrant">origin</th>
+                  <th data-k="fitness" title="Score: mostly distance travelled, plus obstacles passed and a big bonus for finishing">fitness</th>
+                  <th data-k="distance" title="Cells travelled">distance</th><th data-k="obstacles">obstacles</th><th data-k="status">result</th>
+                  <th data-k="jumps">jumps</th><th data-k="nets">networks</th><th data-k="neurons">neurons</th><th data-k="parents">parents</th><th data-k="muts">mutations</th><th></th>
+                </tr></thead>
+                <tbody></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div id="tab-lineage" class="tab">
+            <p class="card-help">Where the watched individual came from: its parents, grandparents and so on, with the exact mutations at each step. Click any card to watch that ancestor.</p>
+            <div class="archive-bar">
+              <span id="lineageFor" class="muted">Watch or select an individual first.</span>
+              <span class="spacer"></span>
+              <label>Depth <select id="lineageDepth"><option>3</option><option selected>5</option><option>8</option><option>12</option></select></label>
+              <label><input id="lineageSkipElites" type="checkbox" checked /> hide unchanged elite copies</label>
+            </div>
+            <div id="lineage" class="lineage"></div>
+          </div>
+
+          <div id="tab-compare" class="tab">
+            <p class="card-help">Two brains side by side, from any generations. Try "Gen 0 vs latest" to see how evolution changed the brain.</p>
+            <div class="archive-bar">
+              <label>A: gen <input id="cmpGenA" type="number" min="0" value="0" /></label>
+              <label>id <input id="cmpIdA" type="text" placeholder="best" /></label>
+              <label>B: gen <input id="cmpGenB" type="number" min="0" value="0" /></label>
+              <label>id <input id="cmpIdB" type="text" placeholder="best" /></label>
+              <button id="cmpGo" class="primary">Compare</button>
+              <button id="cmpEarlyLate">Gen 0 vs latest</button>
+              <button id="cmpSelA">Watched → A</button><button id="cmpSelB">Watched → B</button>
+            </div>
+            <div class="compare">
+              <div><h3 id="cmpTitleA">A</h3><div id="cmpStatsA" class="cmp-stats"></div><div id="cmpBrainA" class="brain-panel"></div></div>
+              <div><h3 id="cmpTitleB">B</h3><div id="cmpStatsB" class="cmp-stats"></div><div id="cmpBrainB" class="brain-panel"></div></div>
+            </div>
+          </div>
+
+          <div id="tab-runs" class="tab">
+            <p class="card-help">Trainings are kept in this browser (checkpoint + every individual of every generation) and survive closing the page.</p>
+            <div class="table-wrap"><table id="runsTable"><thead><tr><th>name</th><th>level</th><th>generation</th><th>population</th><th>best</th><th>completed</th><th>updated</th><th></th></tr></thead><tbody></tbody></table></div>
+          </div>
+        </section>
+      </div>
+
+      <aside class="side">
+        <div class="card">
+          <div class="card-h"><h2>Evolution</h2><span id="trainState" class="pill">idle</span></div>
+          <p class="card-help">Each <b>generation</b>, every brain runs the level. The best ones are copied, mixed and randomly changed (mutated) to make the next generation.</p>
+          <div class="ctrl-buttons">
+            <button id="btnStart" class="primary">Start</button>
+            <button id="btnStep" title="Evaluate exactly one generation">Step 1 gen</button>
+            <button id="btnRestart" class="danger" title="New training from generation 0 with these settings (the old one stays in Saved runs)">Restart</button>
+          </div>
+          <div class="params">
+            <label title="Number of brains per generation">Population <input id="pPop" type="number" min="20" max="5000" step="10" value="1000" /></label>
+            <label title="How often each part of a brain is changed">Mutation rate <input id="pRate" type="number" min="0.005" max="0.6" step="0.005" value="0.08" /></label>
+            <label title="How big a change is (cells a neuron can move, size of new networks)">Mutation strength <input id="pStrength" type="number" min="1" max="6" step="1" value="2" /></label>
+            <label title="Share of children made by combining two parents">Crossover rate <input id="pCross" type="number" min="0" max="1" step="0.05" value="0.25" /></label>
+            <label title="Random seed: same seed = same evolution">Seed <input id="pSeed" type="number" min="1" step="1" value="1" /></label>
+            <label>Level
+              <select id="pLevel"><option value="gauntlet">Gauntlet (28 obstacles)</option><option value="tutorial">Tutorial (5 obstacles)</option></select>
+            </label>
+          </div>
+          <label class="sync"><input id="optSync" type="checkbox" /> <span>Slow mode: training waits for each replay, so the playback speed sets the pace</span></label>
+          <p class="hint">Population, mutation and crossover apply from the next generation. Seed and level apply on Restart.</p>
+        </div>
+
+        <div class="card">
+          <div class="card-h"><h2>Statistics</h2><span id="statTiming" class="muted"></span></div>
+          <p class="card-help"><b>Fitness</b> = how good a run was: mostly distance travelled, plus obstacles passed, plus a +1000 bonus for finishing.</p>
+          <div id="stats" class="stats"></div>
+        </div>
+
+        <div class="card graph-card">
+          <div class="card-h">
+            <h2>Progress over generations</h2>
+            <div class="seg small" role="tablist">
+              <button id="gFit" class="on">Fitness</button><button id="gDist">Distance</button>
+            </div>
+          </div>
+          <p class="card-help">If the blue line climbs, the population is genuinely getting better. Flat stretches are plateaus before a new trick is found.</p>
+          <div id="graphLegend" class="legend"></div>
+          <div class="graph-wrap">
+            <canvas id="graph"></canvas>
+            <div id="graphTip" class="tooltip" hidden></div>
+          </div>
+        </div>
+      </aside>
+    </div>
+  </main>
+
+  <dialog id="intro" class="intro">
+    <form method="dialog">
+      <h2>Welcome to NeuroDash</h2>
+      <p class="lead">A red square runs through a level of spikes, blocks and gaps. Its only action is <b>jump</b>. You can play it yourself, or watch an AI learn it from nothing.</p>
+      <div class="intro-grid">
+        <section>
+          <h3>1 · Neurons</h3>
+          <p>A neuron watches <b>one cell</b> near the player and asks one question about it. There are six kinds:</p>
+          <table class="types">
+            <tr><td class="g">GS</td><td>a spike is here</td><td class="r">RS</td><td>no spike here</td></tr>
+            <tr><td class="g">GB</td><td>a block is here</td><td class="r">RB</td><td>no block here</td></tr>
+            <tr><td class="g">GA</td><td>the cell is empty</td><td class="r">RA</td><td>the cell is not empty</td></tr>
+          </table>
+          <p class="muted">Green = presence, red = absence. A neuron is ON when its answer is yes.</p>
+        </section>
+        <section>
+          <h3>2 · Networks and brains</h3>
+          <p>A <b>network</b> is a group of neurons. It fires only when <b>all</b> of them are ON. A <b>brain</b> is a set of networks, and any firing network makes the player jump.</p>
+          <h3>3 · Evolution</h3>
+          <p>Generation 0 is 1,000 random brains. The ones that get furthest (highest <b>fitness</b>) become parents. Their children are copies with small random changes. Nothing tells the AI how to play: good strategies have to emerge.</p>
+        </section>
+        <section>
+          <h3>How to use it</h3>
+          <ul>
+            <li>Press <b>Start</b> (right panel) to run evolution.</li>
+            <li>The big view replays the best brain. Switch <b>Game / Mix / AI only</b> to see what it senses.</li>
+            <li>In <b>Every generation</b> below, click any row to watch that individual.</li>
+            <li>Try <b>Play it yourself</b> at the top and compare with the AI.</li>
+          </ul>
+        </section>
+      </div>
+      <div class="intro-actions"><button value="play">Play first</button><button value="ok" class="primary">Got it, show me the AI</button></div>
+    </form>
+  </dialog>
+
+  <div id="toast" class="toast" hidden></div>
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>

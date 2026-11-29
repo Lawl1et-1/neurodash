@@ -1,0 +1,14 @@
+{
+  "name": "neurodash",
+  "version": "1.0.0",
+  "description": "A Geometry Dash-inspired runner played by brains of spatial logical neurons, evolved with a genetic algorithm.",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "start": "node cli/serve.js",
+    "train": "node cli/train.js",
+    "verify-level": "node cli/verify_level.js",
+    "test": "node --test tests/*.test.js"
+  },
+  "engines": { "node": ">=20" }
+}
