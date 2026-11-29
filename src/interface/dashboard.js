@@ -72,6 +72,14 @@ export class Dashboard {
     const ro = new ResizeObserver(() => this.resize());
     for (const id of ['humanCanvas', 'aiCanvas', 'graph']) ro.observe($(id));
     this.setView(this.view);
+    let showList = false;
+    try { showList = localStorage.getItem('neurodash:sideList') === '1'; } catch { /* storage blocked */ }
+    this.setListVisible(showList);
+    for (const k of ['legend', 'help']) {
+      let v = false;
+      try { v = localStorage.getItem(`neurodash:${k}`) === '1'; } catch { /* storage blocked */ }
+      this.setPref(k, v);
+    }
     let loaded = false;
     try {
       const last = localStorage.getItem(LAST_RUN_KEY);
@@ -259,7 +267,11 @@ export class Dashboard {
     $('timeline').hidden = mode === 'play';
     $('subjectBar').hidden = mode === 'play';
     $('playbar').hidden = mode !== 'play';
+    $('netKeyBox').hidden = mode === 'play' || !this.playback.explain;
+    $('lblAllNets').hidden = mode === 'play';
     document.body.classList.toggle('playing', mode === 'play');
+    $('stagePicker').hidden = mode === 'play';
+    $('lblList').hidden = mode === 'play';
     if (mode === 'play') {
       this.playback.playing = false;
       this.play = new PlaySession(this.level);
@@ -274,6 +286,22 @@ export class Dashboard {
     }
     this.setView(this.view);
     this.lastDrawnKey = '';
+  }
+
+  /** Optional page furniture: AI view legend, per-panel explanations. */
+  setPref(k, on) {
+    document.body.classList.toggle(`show-${k}`, on);
+    const box = k === 'legend' ? $('optLegend') : $('optHelpText');
+    if (box) box.checked = on;
+    try { localStorage.setItem(`neurodash:${k}`, on ? '1' : '0'); } catch { /* storage blocked */ }
+  }
+
+  /** Show or hide the generation / model lists next to the viewer. */
+  setListVisible(on) {
+    $('optList').checked = on;
+    $('stageMain').classList.toggle('no-list', !on);
+    try { localStorage.setItem('neurodash:sideList', on ? '1' : '0'); } catch { /* storage blocked */ }
+    if (on) this.inspector.markModels(true);
   }
 
   setView(view) {
@@ -365,7 +393,32 @@ export class Dashboard {
     this.restartPlayback(this.mode === 'watch');
     this.renderSubject();
     this.renderJumpLog();
+    this.renderNetKey();
     this.updateStats();
+  }
+
+  /** Networks to draw: by default only those that fire at least once in this run. */
+  shownNets() {
+    const ex = this.playback.explain;
+    if (!ex || $('optAllNets').checked) return null;
+    return new Set(ex.filter((e) => e.fires > 0).map((e) => e.index));
+  }
+
+  renderNetKey() {
+    const ul = $('netKey');
+    const ex = this.playback.explain;
+    $('netKeyBox').hidden = !ex || this.mode === 'play';
+    if (!ex) { ul.innerHTML = ''; return; }
+    const esc = (t) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+    const jumpers = ex.filter((e) => e.jumps > 0).sort((a, b) => b.jumps - a.jumps || a.index - b.index);
+    const quiet = ex.filter((e) => e.jumps === 0);
+    const cond = (e) => e.deciding.length ? e.deciding.map((x) => x.words).join(' + ') : 'almost always';
+    ul.innerHTML = jumpers.map((e) =>
+      `<li data-net="${e.index}" style="--net:${netColor(e.index)}" title="${esc(e.summary)}${e.usedFor.length ? `&#10;Used on: ${esc(e.usedFor.join(', '))}` : ''}">` +
+      `<span class="nk-dot"></span><b class="nk-name">Net ${e.index}</b><span class="nk-tag">${esc(e.tag)}</span>` +
+      `<span class="nk-cond">jumps when ${esc(cond(e))}</span><span class="nk-n">${e.jumps}×</span></li>`).join('') +
+      (quiet.length ? `<li class="nk-unused">${quiet.length} other network${quiet.length > 1 ? 's' : ''} (${quiet.map((e) => e.index).join(', ')}) never make it jump in this run${$('optAllNets').checked ? '' : ' and are hidden'}.</li>` : '') +
+      (!jumpers.length ? '<li class="nk-unused">No network ever makes this brain jump.</li>' : '');
   }
 
   restartPlayback(play) {
@@ -501,6 +554,8 @@ export class Dashboard {
     const pb = this.playback;
     const f = playing ? this.play.frame : pb.frame;
     const humanVisible = this.view !== 'ai';
+    // Mix keeps the original look: every network, every connection line, sensors in the game view.
+    const classic = this.view === 'mix' && !playing;
     const aiVisible = this.view !== 'game';
     if (f) this.camera.follow(f.x, f.y, this.human.viewCells, Math.min(4, playing ? dt : pb.playing ? pb.speed * dt : 1));
     const brain = playing ? null : pb.brain;
@@ -511,10 +566,11 @@ export class Dashboard {
       this.human.draw({
         level: this.level, frame: f, camera: this.camera, particles: this.particles,
         brain, detail, ghosts, showSensors: !playing && this.view === 'mix' && $('optSensors').checked,
+        shownNets: classic ? null : this.shownNets(), allLinks: classic,
         banner: playing ? this.playBanner() : null,
       });
     }
-    if (aiVisible) this.ai.draw(this.level, f, brain);
+    if (aiVisible) this.ai.draw(this.level, f, brain, { shownNets: playing || classic ? null : this.shownNets(), allLinks: classic });
 
     if (playing) return;
 
@@ -528,7 +584,12 @@ export class Dashboard {
     const key = f ? `${pb.subject?.id}|${f.cx}|${f.cy}|${f.jumped ? f.firing : -1}` : '';
     if (key !== this.lastDrawnKey) {
       this.lastDrawnKey = key;
-      renderBrain($('brainPanel'), pb.subject?.genome, detail, { firing: f?.jumped ? f.firing : -1, compact: false });
+      renderBrain($('brainPanel'), pb.subject?.genome, detail, { firing: f?.jumped ? f.firing : -1, compact: true, explain: pb.explain, hideUnused: !$('optAllNets').checked });
+      for (const li of $('netKey').querySelectorAll('li[data-net]')) {
+        const i = +li.dataset.net;
+        li.classList.toggle('active', !!detail?.networks[i]?.active);
+        li.classList.toggle('fired', !!(f?.jumped && f.firing === i));
+      }
       $('jumpLog').querySelectorAll('li[data-tick]').forEach((li) => li.classList.toggle('cur', f && +li.dataset.tick === f.tick));
       if (f) $('brainNote').textContent = `frame ${f.tick} · cell (${f.cx}, ${f.cy})${f.jumped ? ` · jump fired by network ${f.firing}` : ''}`;
     }

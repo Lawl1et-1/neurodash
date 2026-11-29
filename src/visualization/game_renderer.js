@@ -246,7 +246,9 @@ export class GameRenderer {
   drawSensors(s, toScreen, cell) {
     const ctx = this.ctx;
     const { brain, detail, frame } = s;
-    const nets = brain.genome.networks;
+    const all = brain.genome.networks;
+    const order = all.map((_, i) => i).filter((i) => !s.shownNets || s.shownNets.has(i));
+    const nets = order;
     const W = this.canvas.width;
     const nodeR = Math.min(cell * 0.32, 14 * this.dpr);
     const gap = nodeR * 2.8;
@@ -254,9 +256,10 @@ export class GameRenderer {
     const nodeY = 58 * this.dpr;
     const slots = new Map();
 
-    nets.forEach((net, i) => {
+    order.forEach((i, j) => {
+      const net = all[i];
       const d = detail.networks[i];
-      const nx = startX + i * gap;
+      const nx = startX + j * gap;
       const color = netColor(i, d.active ? 0.9 : 0.25);
       net.neurons.forEach((n, k) => {
         const key = `${n.dx},${n.dy}`;
@@ -268,9 +271,11 @@ export class GameRenderer {
         const oy = sy + cell * 0.08 + (Math.floor(slot / 2) % 2) * cell * 0.46;
         const on = d.states[k];
         const pos = isPositive(n.type);
-        ctx.strokeStyle = color;
-        ctx.lineWidth = Math.max(1, this.dpr * (d.active ? 1.6 : 0.8));
-        ctx.beginPath(); ctx.moveTo(ox + sz / 2, oy + sz / 2); ctx.lineTo(nx, nodeY); ctx.stroke();
+        if (d.active || s.allLinks) {   // decluttered mode: links only for active networks
+          ctx.strokeStyle = color;
+          ctx.lineWidth = Math.max(1, this.dpr * (d.active ? 1.6 : 0.8));
+          ctx.beginPath(); ctx.moveTo(ox + sz / 2, oy + sz / 2); ctx.lineTo(nx, nodeY); ctx.stroke();
+        }
         ctx.fillStyle = on ? (pos ? C.green : C.red) : (pos ? C.greenDim : C.redDim);
         ctx.fillRect(ox, oy, sz, sz);
         ctx.strokeStyle = pos ? C.green : C.red;

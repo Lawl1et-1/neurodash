@@ -68,13 +68,22 @@ export function renderBrain(el, genome, detail = null, opts = {}) {
   genome.networks.forEach((net, i) => {
     const d = detail?.networks[i];
     const card = document.createElement('div');
-    card.className = 'net-card' + (d?.active ? ' active' : '') + (opts.firing === i ? ' fired' : '');
+    const ex = opts.explain?.[i];
+    if (opts.hideUnused && ex && ex.jumps === 0) return;
+    card.className = 'net-card' + (d?.active ? ' active' : '') + (opts.firing === i ? ' fired' : '') + (ex && !ex.fires ? ' unused' : '');
     card.style.setProperty('--net', netColor(i, 1));
     const title = document.createElement('div');
     title.className = 'net-title';
     title.innerHTML = `<span class="net-dot"></span>Network ${i}<span class="muted"> · AND of ${net.neurons.length}</span>` +
       (d ? `<span class="net-state">${d.active ? 'ACTIVE' : `${d.states.filter(Boolean).length}/${d.states.length}`}</span>` : '');
     card.appendChild(title);
+    if (ex) {
+      const p = document.createElement('p');
+      p.className = 'net-purpose';
+      p.innerHTML = `<b>${ex.tag}</b>${ex.jumps ? ` · ${ex.jumps} jumps` : ''}`;
+      p.title = ex.summary;
+      card.appendChild(p);
+    }
     card.appendChild(stencil(net, d?.states, i));
     if (!opts.compact) {
       const list = document.createElement('ul');

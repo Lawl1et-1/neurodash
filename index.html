@@ -26,11 +26,16 @@
       <span id="saveStatus" class="save-status">not saved</span>
     </div>
     <div class="top-actions">
-      <button id="btnSave" title="Checkpoint now (also automatic after every generation)">Save</button>
-      <button id="btnExportRun" title="Download the training + every archived generation as one .ndtb file">Export training</button>
-      <label class="btn" title="Load a .ndtb training bundle">Import training<input id="fileImportRun" type="file" accept=".ndtb" hidden /></label>
-      <button id="btnExportBrain" title="Download the watched brain as JSON">Export brain</button>
-      <label class="btn" title="Load a brain JSON and watch it play">Load brain<input id="fileLoadBrain" type="file" accept=".json,application/json" hidden /></label>
+      <details class="menu">
+        <summary class="btn">File ▾</summary>
+        <div class="menu-pop">
+          <button id="btnSave" title="Checkpoint now (also automatic after every generation)">Save now</button>
+          <button id="btnExportRun" title="Download the training + every archived generation as one .ndtb file">Export training</button>
+          <label class="btn" title="Load a .ndtb training bundle">Import training<input id="fileImportRun" type="file" accept=".ndtb" hidden /></label>
+          <button id="btnExportBrain" title="Download the watched brain as JSON">Export brain</button>
+          <label class="btn" title="Load a brain JSON and watch it play">Load brain<input id="fileLoadBrain" type="file" accept=".json,application/json" hidden /></label>
+        </div>
+      </details>
       <button id="btnDemo" class="primary" title="Download a finished training (523 generations, 1,000 models each) and browse every generation">Load demo run</button>
       <button id="btnHelp" class="help-btn" title="How does this work?" aria-label="Help">?</button>
     </div>
@@ -46,19 +51,28 @@
           <button data-view="ai" title="Only what the AI senses: grid, neurons, networks">AI only</button>
         </div>
         <p id="viewHelp" class="view-help"></p>
-        <div class="stage-toggles">
-          <label id="lblSensors" title="Draw the watched brain's neurons in the game world"><input id="optSensors" type="checkbox" checked /> sensors in game</label>
-          <label id="lblGhosts" title="Show every individual of the same generation as faint squares"><input id="optGhosts" type="checkbox" checked /> whole generation</label>
-        </div>
+        <details class="menu stage-toggles">
+          <summary class="btn">Options ▾</summary>
+          <div class="menu-pop">
+            <label id="lblGhosts" title="Show every individual of the same generation as faint squares"><input id="optGhosts" type="checkbox" /> show the whole generation</label>
+            <label id="lblSensors" title="Draw the watched brain's neurons in the game world (Mix view)"><input id="optSensors" type="checkbox" checked /> sensors in the game view</label>
+            <label id="lblAllNets" title="Also draw networks that never fire in this run"><input id="optAllNets" type="checkbox" /> show unused networks</label>
+            <label id="lblList" title="Show the generation and model lists next to the viewer"><input id="optList" type="checkbox" /> side list of generations</label>
+            <label id="lblLegend"><input id="optLegend" type="checkbox" /> AI view legend</label>
+            <label id="lblHelp"><input id="optHelpText" type="checkbox" /> explanations on every panel</label>
+          </div>
+        </details>
       </div>
 
+      <div id="stageMain" class="stage-main">
+      <div class="stage-left">
       <div id="views" class="views mix">
         <figure class="view human">
-          <figcaption><b>Game view</b><span>what you would see</span></figcaption>
+          <figcaption><b>Game view</b><span>what you would see</span><div class="fig-pick"><label>Generation <select class="pick-gen" data-k="game" aria-label="Generation"></select></label><label>Model <select class="pick-model" data-k="game" aria-label="Model"></select></label></div></figcaption>
           <canvas id="humanCanvas"></canvas>
         </figure>
         <figure class="view aipov">
-          <figcaption><b>AI view</b><span>the only thing the brain can sense, this exact frame</span></figcaption>
+          <figcaption><b>AI view</b><span>the only thing the brain can sense, this exact frame</span><div class="fig-pick"><label>Generation <select class="pick-gen" data-k="ai" aria-label="Generation"></select></label><label>Model <select class="pick-model" data-k="ai" aria-label="Model"></select></label></div></figcaption>
           <canvas id="aiCanvas"></canvas>
           <div class="pov-legend">
             <span><i class="lg-cell block"></i>block</span>
@@ -111,11 +125,48 @@
         <div class="subject-actions">
           <button id="btnPrevGen" title="Best individual of the previous generation">◀ gen</button>
           <button id="btnNextGen" title="Best individual of the next generation">gen ▶</button>
-          <button id="btnWatchBest" title="Best individual of the latest generation">Watch best</button>
-          <button id="btnWatchRandom" title="A random individual of the latest generation">Watch random</button>
+          <button id="btnWatchBest" title="Best individual of the latest generation">Best</button>
           <button id="btnWatchChampion" title="Best individual ever found">Champion</button>
-          <label title="Automatically switch to the newest generation's best"><input id="optFollow" type="checkbox" checked /> follow latest</label>
+          <label title="Automatically switch to the newest generation's best"><input id="optFollow" type="checkbox" checked /> follow</label>
         </div>
+      </div>
+      <div id="netKeyBox" class="net-key-box">
+        <div class="nk-h">
+          <h3>Network key</h3>
+          <span class="muted">what each network of this brain reacts to</span>
+        </div>
+        <ul id="netKey" class="net-key"></ul>
+      </div>
+      </div>
+        <aside id="stagePicker" class="stage-picker" aria-label="Pick a generation and a model to watch">
+          <div class="sp-inner">
+            <div class="sp-sec sp-gens">
+              <div class="pick-h">
+                <h3>Generations <span id="vGenCount" class="muted"></span></h3>
+                <div class="pick-tools">
+                  <input id="vGenJump" type="number" min="0" placeholder="go to #" aria-label="Go to generation" />
+                  <select id="vGenOrder" aria-label="Generation order"><option value="desc">newest</option><option value="asc">oldest</option></select>
+                </div>
+              </div>
+              <ul id="vGenList" class="pick-list" role="listbox" aria-label="Generations"></ul>
+            </div>
+            <div class="sp-sec sp-models">
+              <div class="pick-h">
+                <h3 id="vModelTitle">Models</h3>
+                <div class="pick-tools">
+                  <select id="vModelSort" aria-label="Sort models">
+                    <option value="rank">best first</option>
+                    <option value="worst">worst first</option>
+                    <option value="id">by id</option>
+                    <option value="finished">finished first</option>
+                  </select>
+                </div>
+              </div>
+              <p id="vGenSummary" class="pick-summary muted"></p>
+              <ul id="vModelList" class="pick-list models compact" role="listbox" aria-label="Models of the selected generation"></ul>
+            </div>
+          </div>
+        </aside>
       </div>
     </section>
 

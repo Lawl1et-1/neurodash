@@ -6,7 +6,7 @@ const JUMP_KEYS = new Set([' ', 'ArrowUp', 'w', 'W']);
 
 export function bindControls(app) {
   const pb = app.playback;
-  const on = (id, ev, fn) => $(id).addEventListener(ev, fn);
+  const on = (id, ev, fn) => $(id)?.addEventListener(ev, fn);
 
   // Modes and views.
   on('modeWatch', 'click', () => app.setMode('watch'));
@@ -14,6 +14,14 @@ export function bindControls(app) {
   document.querySelectorAll('.view-switch button').forEach((b) => b.addEventListener('click', () => app.setView(b.dataset.view)));
   on('btnHelp', 'click', () => app.maybeShowIntro(true));
   on('btnDemo', 'click', () => app.loadDemo());
+  on('optList', 'change', (e) => app.setListVisible(e.target.checked));
+  on('optAllNets', 'change', () => { app.lastDrawnKey = ''; app.renderNetKey(); });
+  on('optLegend', 'change', (e) => app.setPref('legend', e.target.checked));
+  on('optHelpText', 'change', (e) => app.setPref('help', e.target.checked));
+  // Close the File / Options menus when clicking elsewhere.
+  document.addEventListener('click', (e) => {
+    for (const d of document.querySelectorAll('details.menu[open]')) if (!d.contains(e.target)) d.open = false;
+  });
 
   // Evolution.
   on('btnStart', 'click', () => app.start());

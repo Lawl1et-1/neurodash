@@ -10,6 +10,7 @@ import { Brain } from '../ai/brain.js';
 import { evaluateGenome, replayTimeline } from '../evolution/evaluator.js';
 import { createPlayer } from '../game/player.js';
 import { stepPlayer } from '../game/physics.js';
+import { explainNetworks } from '../ai/network_explainer.js';
 
 export const SPEEDS = [0.1, 0.25, 0.5, 1, 2, 4, 8, 16, 32];
 
@@ -41,6 +42,7 @@ export class Playback {
     this.brain = new Brain(subject.genome);
     this.run = evaluateGenome(subject.genome, level, weights, { record: true });
     this.frames = this.run.frames;
+    this.explain = explainNetworks(subject.genome, level, this.frames);
     this.pos = 0;
     this.endHold = 0;
     this.verify = null;

@@ -13,7 +13,7 @@ node cli/serve.js 8080      # then open http://localhost:8080
 ```
 
 ```powershell
-npm test                    # 22 tests
+npm test                    # 24 tests
 ```
 
 ## How the AI works
@@ -84,10 +84,27 @@ A short intro opens on the first visit. The **?** button in the top bar reopens 
 
 In play mode, Mix and AI only show the sensor grid around *your* position. You can even try to play blind, like the AI.
 
+### Network key and decluttering
+
+Under the viewer, the **Network key** says in plain words what each network of the watched brain does in that run. For example: *Network 3 · gaps · 11 jumps: Jumps when empty 5 ahead AND no block 1 ahead, 1 down (ground level)…, used on: gaps 8 · spikes 2*.
+
+- **Filler conditions:** neurons that are ON on at least 97% of frames ("the sky above is empty") are left out of the description, because they never decide anything.
+- **What the key is based on:** obstacles are grouped into families (spikes, gaps, blocks & platforms, tunnels). The key is computed from the recorded run as a reading aid; the brain never uses it.
+
+To keep the views readable:
+
+- networks that never fire in the run are hidden from the Game and AI views (tick *unused networks* to show them);
+- connection lines are drawn only for the network that is active at that frame;
+- the sensor overlay in the game view is off by default.
+
+The brain cards show the same description, and unused networks are greyed out.
+
 ### Other panels
 
 - **Replay controls**: play, pause, frame step, jump-to-jump, speed 0.1×–32×, scrubber. Keys: Space, ←/→, [ ], +/−, Home.
 - **Watch any individual of any generation**:
+  - **In the Game view and AI view headers:** a *Generation* dropdown and a *Model* dropdown. Pick both and the run plays right there.
+  - **Beside the viewer:** the same generation list and model list sit to the right of the game and AI views, so you can pick a generation, pick a model and watch it without scrolling. Hide them with the *generation list* checkbox.
   - **Every generation** tab: two lists. Pick a generation on the left (best fitness and how many finished are shown for each), then pick a model on the right (ranked by fitness, with obstacles passed, how it died and its origin). Arrow keys move through either list. Neither list moves on its own while training runs.
   - **Family tree** tab: click any ancestor card to watch its run.
   - **◀ gen / gen ▶**: next to the viewer, step through the best of each generation.

@@ -30,7 +30,7 @@ export class AIPovRenderer {
    * @param {object} frame  {cx, cy, firing, jumped, grounded, alive}
    * @param {Brain|null} brain
    */
-  draw(level, frame, brain) {
+  draw(level, frame, brain, opts = {}) {
     const { ctx, canvas, grid } = this;
     const dpr = this.dpr || 1;
     const W = canvas.width, H = canvas.height;
@@ -40,7 +40,11 @@ export class AIPovRenderer {
 
     const cols = grid.maxDx - grid.minDx + 1;
     const rows = grid.maxDy - grid.minDy + 1;
-    const nets = brain ? brain.genome.networks : [];
+    const allNets = brain ? brain.genome.networks : [];
+    // Networks to draw (a display choice: the decision itself always uses every network).
+    const order = allNets.map((_, i) => i).filter((i) => !opts.shownNets || opts.shownNets.has(i));
+    const slotOf = new Map(order.map((i, j) => [i, j]));
+    const nets = order;
     const colW = nets.length ? Math.min(W * 0.2, 90 * dpr) : 0;
     const pad = 10 * dpr;
     const header = 26 * dpr;
@@ -119,8 +123,8 @@ export class AIPovRenderer {
     const top = header + (H - header - nodeGap * nets.length) / 2 + nodeGap / 2;
     const slots = new Map();
     const placed = [];
-    nets.forEach((net, i) => {
-      net.neurons.forEach((n, k) => {
+    order.forEach((i) => {
+      allNets[i].neurons.forEach((n, k) => {
         const key = `${n.dx},${n.dy}`;
         const s = slots.get(key) || 0;
         slots.set(key, s + 1);
@@ -132,12 +136,13 @@ export class AIPovRenderer {
     // Links first (under everything).
     for (const p of placed) {
       const d = detail.networks[p.i];
+      if (!d.active && !opts.allLinks) continue;   // decluttered: links only for active networks
       const [x, y] = this.neuronRect(cellXY, p.n, p.s, sub(`${p.n.dx},${p.n.dy}`), cell);
       ctx.strokeStyle = netColor(p.i, d.active ? 0.95 : 0.22);
       ctx.lineWidth = (d.active ? 2 : 1) * dpr;
       ctx.beginPath();
       ctx.moveTo(x.cx, x.cy);
-      ctx.lineTo(nodeX, top + p.i * nodeGap);
+      ctx.lineTo(nodeX, top + slotOf.get(p.i) * nodeGap);
       ctx.stroke();
       void y;
     }
@@ -163,9 +168,9 @@ export class AIPovRenderer {
         ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
       }
     }
-    nets.forEach((net, i) => {
+    order.forEach((i, j) => {
       const d = detail.networks[i];
-      const y = top + i * nodeGap;
+      const y = top + j * nodeGap;
       const fired = frame.jumped && frame.firing === i;
       if (fired) {
         ctx.beginPath(); ctx.arc(nodeX, y, nodeR * 1.55, 0, Math.PI * 2);
